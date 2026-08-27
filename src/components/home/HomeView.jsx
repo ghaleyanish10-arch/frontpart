@@ -3,26 +3,19 @@ import { Play, ChevronRight } from "lucide-react";
 import HudCard from "../common/HudCard.jsx";
 import LiveTicker from "../common/LiveTicker.jsx";
 import TournamentCard from "./TournamentCard.jsx";
+import MerchFrame from "../common/MerchFrame.jsx";
 import { TOURNAMENTS } from "../../data/tournaments.js";
 import { GAMES } from "../../data/games.js";
-import { getMatches, getTournaments } from "../../services/api.js";
+import { getLiveMatches, getFeaturedTournaments } from "../../services/api.js";
 
 const FEATURED_COUNT = 3;
 
-/**
- * Landing page: hero banner, headline live score, featured tournaments,
- * supported titles band, and a closing call-to-action.
- *
- * @param {(view: string) => void} nav
- * @param {(tournament: object) => void} openTournament
- */
 export default function HomeView({ nav, openTournament }) {
   const [liveMatch, setLiveMatch] = useState(null);
   const [apiTournaments, setApiTournaments] = useState([]);
 
   useEffect(() => {
-    // Fetch live match for hero scorecard
-    getMatches("live")
+    getLiveMatches()
       .then((res) => {
         if (res.data && res.data.length > 0) {
           setLiveMatch(res.data[0]);
@@ -30,8 +23,7 @@ export default function HomeView({ nav, openTournament }) {
       })
       .catch((err) => console.error("Live match error:", err));
 
-    // Fetch upcoming tournaments
-    getTournaments("upcoming")
+    getFeaturedTournaments()
       .then((res) => {
         if (res.data && res.data.length > 0) {
           setApiTournaments(res.data.slice(0, FEATURED_COUNT));
@@ -40,16 +32,15 @@ export default function HomeView({ nav, openTournament }) {
       .catch((err) => console.error("Tournaments error:", err));
   }, []);
 
-  // Use API data if available, fallback to static file
   const featuredTournaments =
     apiTournaments.length > 0 ? apiTournaments : TOURNAMENTS.slice(0, FEATURED_COUNT);
 
   return (
     <>
       <section className="hero">
-        <div className="hero-glow" />
         <div className="hero-inner">
           <div className="hero-copy">
+            <span className="hero-label">Season 7 — NOW LIVE</span>
             <h1 className="display">
               THE NEXT
               <br />
@@ -59,23 +50,21 @@ export default function HomeView({ nav, openTournament }) {
               <br />
               <span className="accent-text">STARTS HERE.</span>
             </h1>
-            <p className="lede">Compete. Watch. Rise.</p>
-            <div className="btn-row">
-              <button className="btn btn-primary" onClick={() => nav("tournaments")}>
+            <p className="lede">Compete. Watch. Rise. The premier amateur-to-pro esports platform.</p>
+            <div className="hero-actions">
+              <button className="btn btn-primary btn-lg" onClick={() => nav("tournaments")}>
                 EXPLORE TOURNAMENTS
               </button>
-              <button className="btn btn-outline" onClick={() => nav("live")}>
+              <button className="btn btn-outline btn-lg" onClick={() => nav("live")}>
                 <Play size={14} fill="currentColor" /> WATCH LIVE
               </button>
             </div>
           </div>
 
-          <HudCard className="score-card">
+          <HudCard className="score-card glow">
             <div className="score-head">
               <span className="score-title">
-                {liveMatch
-                  ? liveMatch.tournament_title || "VALORANT CHAMPIONSHIP"
-                  : "VALORANT CHAMPIONSHIP"}
+                {liveMatch ? liveMatch.tournament_title || "VALORANT CHAMPIONSHIP" : "VALORANT CHAMPIONSHIP"}
               </span>
               <span className="badge-live">LIVE</span>
             </div>
@@ -83,29 +72,23 @@ export default function HomeView({ nav, openTournament }) {
             <div className="score-row">
               <div className="score-team">
                 <div className="team-avatar">
-                  {liveMatch ? (liveMatch.team1_name?.charAt(0) || "A") : "A"}
+                  {liveMatch ? liveMatch.team1_name?.charAt(0) || "A" : "A"}
                 </div>
-                <span>
-                  {liveMatch ? liveMatch.team1_name || "TEAM ALPHA" : "TEAM ALPHA"}
-                </span>
+                <span>{liveMatch ? liveMatch.team1_name || "TEAM ALPHA" : "TEAM ALPHA"}</span>
               </div>
               <div className="score-num">
-                <span className="accent-text">
-                  {liveMatch ? liveMatch.team1_score : "2"}
-                </span>
+                <span className="accent-text">{liveMatch ? liveMatch.team1_score : "2"}</span>
                 <span className="score-dash">–</span>
                 {liveMatch ? liveMatch.team2_score : "1"}
               </div>
               <div className="score-team">
                 <div className="team-avatar">
-                  {liveMatch ? (liveMatch.team2_name?.charAt(0) || "N") : "N"}
+                  {liveMatch ? liveMatch.team2_name?.charAt(0) || "N" : "N"}
                 </div>
-                <span>
-                  {liveMatch ? liveMatch.team2_name || "TEAM NOVA" : "TEAM NOVA"}
-                </span>
+                <span>{liveMatch ? liveMatch.team2_name || "TEAM NOVA" : "TEAM NOVA"}</span>
               </div>
             </div>
-            <button className="btn btn-block" onClick={() => nav("live")}>
+            <button className="btn btn-primary btn-block" onClick={() => nav("live")}>
               ENTER STREAM
             </button>
           </HudCard>
@@ -126,7 +109,7 @@ export default function HomeView({ nav, openTournament }) {
             <TournamentCard
               key={tournament.id}
               t={tournament}
-              onOpen={() => openTournament(tournament, "tournaments")}
+              onOpen={() => openTournament(tournament)}
             />
           ))}
         </div>
@@ -136,19 +119,19 @@ export default function HomeView({ nav, openTournament }) {
         <span className="eyebrow">SUPPORTED TITLES</span>
         <div className="titles-row">
           {GAMES.map((game) => (
-            <span key={game} className="title-name">
-              {game}
-            </span>
+            <span key={game} className="title-name">{game}</span>
           ))}
         </div>
       </section>
+
+      <MerchFrame onBrowse={() => nav("community")} />
 
       <section className="cta-band">
         <h2 className="h2 big">READY TO COMPETE?</h2>
         <p className="lede muted">
           Join thousands of players and teams competing daily. Your legacy starts here.
         </p>
-        <button className="btn btn-primary" onClick={() => nav("community")}>
+        <button className="btn btn-primary btn-lg" onClick={() => nav("community")}>
           JOIN THE COMMUNITY
         </button>
       </section>

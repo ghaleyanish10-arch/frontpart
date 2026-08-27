@@ -20,24 +20,30 @@ export default function LiveTicker({ onWatch }) {
 
   return (
     <div className="ticker">
-      <div className="ticker-left">
-        <span className="dot-live" />
-        <span className="ticker-live-label">LIVE NOW</span>
-        <span className="ticker-sep">·</span>
-        <span className="ticker-text">
-          {match ? (
-            <>
-              {match.tournament_title || "LIVE MATCH"}: {match.team1_name}{" "}
-              <b>{match.team1_score}</b> : <b>{match.team2_score}</b> {match.team2_name}
-            </>
-          ) : (
-            <>
-              VALORANT CHAMPIONSHIP: TEAM ALPHA <b>2</b> : <b>1</b> TEAM NOVA
-            </>
-          )}
-        </span>
+      <div className="ticker-track">
+        <div className="ticker-left">
+          <span className="dot-live" />
+          <span className="ticker-live-label">LIVE NOW</span>
+          <span className="ticker-sep">·</span>
+          <span className="ticker-text">
+            {match ? (
+              <>
+                {match.tournament_title || "LIVE MATCH"}: {match.team1_name}{" "}
+                <b>{match.team1_score}</b> : <b>{match.team2_score}</b> {match.team2_name}
+              </>
+            ) : (
+              <>
+                VALORANT CHAMPIONSHIP: TEAM ALPHA <b>2</b> : <b>1</b> TEAM NOVA
+              </>
+            )}
+          </span>
+          <span className="ticker-sep">·</span>
+          <span className="ticker-text">WORLD INVITATIONAL — REGISTRATION OPEN</span>
+          <span className="ticker-sep">·</span>
+          <span className="ticker-text">COMMUNITY CUP — FREE ENTRIES</span>
+        </div>
       </div>
-      <button className="link-btn" onClick={onWatch}>
+      <button className="ticker-cta" onClick={onWatch}>
         WATCH LIVE <ChevronRight size={14} />
       </button>
     </div>

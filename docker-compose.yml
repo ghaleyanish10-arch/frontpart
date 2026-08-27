@@ -1,0 +1,62 @@
+services:
+  mysql:
+    image: mariadb:10.6
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: esports_db
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: ./esports-backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    environment:
+      DB_HOST: mysql
+      DB_NAME: esports_db
+      DB_USER: root
+      DB_PASS: root
+      DB_CHARSET: utf8mb4
+      JWT_SECRET: e0158b22f35053370b5df9ccf095b907e7741e0d65ca639b6122343afeeee7dbc
+      JWT_EXPIRY: 604800
+      UPLOAD_MAX_SIZE: 5242880
+      BASE_URL: http://localhost:8080
+      CORS_ORIGIN: http://localhost:5173
+    volumes:
+      - ./esports-backend:/var/www/html
+      - upload_data:/var/www/html/uploads
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./esports-frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "5173:5173"
+    environment:
+      - API_PROXY=http://backend:80
+    volumes:
+      - ./esports-frontend/src:/app/src
+      - ./esports-frontend/public:/app/public
+      - ./esports-frontend/index.html:/app/index.html
+      - ./esports-frontend/vite.config.js:/app/vite.config.js
+    depends_on:
+      - backend
+
+volumes:
+  mysql_data:
+  upload_data:

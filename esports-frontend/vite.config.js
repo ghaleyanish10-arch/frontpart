@@ -8,7 +8,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       "/api": {
-        target: "http://localhost/esports/esports-backend",
+        target: process.env.API_PROXY || "http://localhost/esports/esports-backend",
         changeOrigin: true,
       },
     },

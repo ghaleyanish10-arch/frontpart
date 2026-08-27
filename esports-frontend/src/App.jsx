@@ -1,98 +1,31 @@
-import { useState, useEffect } from "react";
-import { AuthProvider } from "./context/AuthContext.jsx";
-import ErrorBoundary from "./components/common/ErrorBoundary.jsx";
+import { useState } from "react";
+import { useAuth } from "./context/AuthContext";
 import NavBar from "./components/layout/NavBar.jsx";
 import Footer from "./components/layout/Footer.jsx";
 import HomeView from "./components/home/HomeView.jsx";
 import TournamentsView from "./components/tournaments/TournamentsView.jsx";
 import LiveView from "./components/live/LiveView.jsx";
 import CommunityView from "./components/community/CommunityView.jsx";
-import ProfileView from "./components/profile/ProfileView.jsx";
-import AdminLayout from "./components/admin/AdminLayout.jsx";
+import LoginView from "./components/auth/LoginView.jsx";
+import ProfileView from "./components/player/ProfileView.jsx";
+import TeamManagementView from "./components/player/TeamManagementView.jsx";
 import AdminDashboard from "./components/admin/AdminDashboard.jsx";
-import TournamentEngine from "./components/admin/TournamentEngine.jsx";
-import UserModeration from "./components/admin/UserModeration.jsx";
-import DisputeDesk from "./components/admin/DisputeDesk.jsx";
-import GameConfig from "./components/admin/GameConfig.jsx";
-import BansPanel from "./components/admin/BansPanel.jsx";
-import NewsletterPanel from "./components/admin/NewsletterPanel.jsx";
 import "./styles/global.css";
 
-const VALID_VIEWS = ["home", "tournaments", "live", "community", "profile", "admin"];
-
-const ADMIN_PANELS = {
-  dashboard: AdminDashboard,
-  tournaments: TournamentEngine,
-  users: UserModeration,
-  disputes: DisputeDesk,
-  games: GameConfig,
-  bans: BansPanel,
-  newsletters: NewsletterPanel,
-};
-
-function getInitialView() {
-  const hash = window.location.hash.replace("#", "").split("/")[0];
-  return VALID_VIEWS.includes(hash) ? hash : "home";
-}
-
-function getInitialAdminPanel() {
-  const hash = window.location.hash.replace("#", "").split("/")[1];
-  const valid = ["dashboard", "tournaments", "users", "disputes", "games", "bans", "newsletters"];
-  return valid.includes(hash) ? hash : "dashboard";
-}
-
-function loadRegistered() {
-  try {
-    const raw = localStorage.getItem("arenax_registered");
-    return raw ? new Set(JSON.parse(raw)) : new Set();
-  } catch {
-    return new Set();
-  }
-}
-
-export default function App() {
-  const [view, setView] = useState(getInitialView);
-  const [adminPanel, setAdminPanel] = useState(getInitialAdminPanel);
+export default function ApexArena() {
+  const [view, setView] = useState("home");
   const [pendingTournament, setPendingTournament] = useState(null);
   const [pendingMatch, setPendingMatch] = useState(null);
-  const [registered, setRegistered] = useState(loadRegistered);
-
-  useEffect(() => {
-    localStorage.setItem("arenax_registered", JSON.stringify([...registered]));
-  }, [registered]);
-
-  useEffect(() => {
-    function onHashChange() {
-      const hash = window.location.hash.replace("#", "").split("/")[0];
-      const sub = window.location.hash.replace("#", "").split("/")[1];
-      if (hash !== view) {
-        setView(VALID_VIEWS.includes(hash) ? hash : "home");
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      }
-      if (hash === "admin" && sub) {
-        const valid = ["dashboard", "tournaments", "users", "disputes", "games", "bans", "newsletters"];
-        if (valid.includes(sub)) setAdminPanel(sub);
-      }
-    }
-    window.addEventListener("hashchange", onHashChange);
-    return () => window.removeEventListener("hashchange", onHashChange);
-  }, [view]);
+  const [registered, setRegistered] = useState(new Set());
+  const { user, loading, hasRole } = useAuth();
 
   function nav(nextView) {
-    window.location.hash = nextView;
     setView(nextView);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  function navAdmin(panel) {
-    setAdminPanel(panel);
-    window.location.hash = `admin/${panel}`;
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function openTournament(tournament) {
     setPendingTournament(tournament);
-    window.location.hash = "tournaments";
     setView("tournaments");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -105,44 +38,52 @@ export default function App() {
     });
   }
 
-  const AdminPanelComponent = ADMIN_PANELS[adminPanel] || AdminDashboard;
+  if (loading) {
+    return (
+      <div className="app">
+        <div style={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100vh" }}>
+          <div className="eyebrow" style={{ fontSize: 14 }}>Loading Apex Arena...</div>
+        </div>
+      </div>
+    );
+  }
+
+  // RBAC: Admin route guard
+  if (view === "admin" && !hasRole("admin", "super_admin")) {
+    return (
+      <div className="app">
+        <NavBar view={view} nav={nav} />
+        <div className="section" style={{ textAlign: "center", paddingTop: 120 }}>
+          <h1 className="h2" style={{ marginBottom: 16 }}>Access Denied</h1>
+          <p className="lede muted" style={{ margin: "0 auto" }}>You don't have permission to access the admin panel.</p>
+          <button className="btn btn-primary" style={{ marginTop: 24 }} onClick={() => nav("home")}>Return Home</button>
+        </div>
+        <Footer />
+      </div>
+    );
+  }
 
   return (
-    <ErrorBoundary>
-      <AuthProvider>
-        <div className="app">
-          <NavBar view={view} nav={nav} />
+    <div className="app">
+      <NavBar view={view} nav={nav} />
 
-          {view === "home" && <HomeView nav={nav} openTournament={openTournament} />}
-          {view === "tournaments" && (
-            <TournamentsView
-              nav={nav}
-              initialTournament={pendingTournament}
-              registered={registered}
-              toggleRegister={toggleRegister}
-            />
-          )}
-          {view === "live" && <LiveView nav={nav} initialMatch={pendingMatch} />}
-          {view === "community" && <CommunityView nav={nav} />}
-          {view === "profile" && <ProfileView nav={nav} />}
-          {view === "admin" && (
-            <AdminLayout activePanel={adminPanel} setPanel={navAdmin}>
-              <AdminPanelComponent />
-            </AdminLayout>
-          )}
-          {!VALID_VIEWS.includes(view) && (
-            <section className="section page-head-section">
-              <h1 className="display-lg">404 — PAGE NOT FOUND</h1>
-              <p className="lede muted">The page you're looking for doesn't exist.</p>
-              <button className="btn btn-primary" onClick={() => nav("home")}>
-                BACK TO HOME
-              </button>
-            </section>
-          )}
+      {view === "home" && <HomeView nav={nav} openTournament={openTournament} />}
+      {view === "tournaments" && (
+        <TournamentsView
+          nav={nav}
+          initialTournament={pendingTournament}
+          registered={registered}
+          toggleRegister={toggleRegister}
+        />
+      )}
+      {view === "live" && <LiveView nav={nav} initialMatch={pendingMatch} />}
+      {view === "community" && <CommunityView nav={nav} />}
+      {view === "login" && <LoginView nav={nav} />}
+      {view === "profile" && <ProfileView nav={nav} />}
+      {view === "teams" && <TeamManagementView nav={nav} />}
+      {view === "admin" && <AdminDashboard />}
 
-          <Footer />
-        </div>
-      </AuthProvider>
-    </ErrorBoundary>
+      {view !== "admin" && <Footer />}
+    </div>
   );
 }

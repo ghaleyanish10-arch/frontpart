@@ -1,140 +1,71 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {
-  Users,
-  Trophy,
-  Radio,
-  AlertTriangle,
-  UserPlus,
-  DollarSign,
-  Swords,
-  UsersRound,
+  LayoutDashboard, Trophy, Users, ShieldAlert, Gamepad2, BarChart3,
+  ScrollText, Settings, LogOut, ChevronRight,
 } from "lucide-react";
-import { adminAnalyticsApi } from "../../services/api.js";
-import Spinner from "../common/Spinner.jsx";
+import { useAuth } from "../../context/AuthContext";
+import MetricsPanel from "./MetricsPanel";
+import TournamentEngine from "./TournamentEngine";
+import UserModeration from "./UserModeration";
+import TeamModeration from "./TeamModeration";
+import DisputeDesk from "./DisputeDesk";
+import GameConfig from "./GameConfig";
+import AuditLog from "./AuditLog";
 
-const METRIC_DEFS = [
-  { key: "total_users", label: "TOTAL USERS", icon: Users },
-  { key: "total_teams", label: "TOTAL TEAMS", icon: UsersRound },
-  { key: "active_tournaments", label: "ACTIVE TOURNAMENTS", icon: Trophy },
-  { key: "live_matches", label: "LIVE MATCHES", icon: Radio },
-  { key: "pending_disputes", label: "PENDING DISPUTES", icon: AlertTriangle },
-  { key: "monthly_registrations", label: "MONTHLY REGISTRATIONS", icon: UserPlus },
-  { key: "total_prize_pool", label: "TOTAL PRIZE POOL", icon: DollarSign },
-  { key: "total_matches", label: "TOTAL MATCHES", icon: Swords },
+const SIDEBAR_ITEMS = [
+  { key: "metrics", label: "Dashboard", icon: BarChart3 },
+  { key: "tournaments", label: "Tournament Engine", icon: Trophy },
+  { key: "users", label: "User Moderation", icon: Users },
+  { key: "teams", label: "Team Moderation", icon: ShieldAlert },
+  { key: "disputes", label: "Dispute Desk", icon: ScrollText },
+  { key: "games", label: "Game Config", icon: Gamepad2 },
+  { key: "audit", label: "Audit Log", icon: Settings },
 ];
 
-function formatValue(key, value) {
-  if (value === null || value === undefined) return "—";
-  if (key === "total_prize_pool") return "$" + Number(value).toLocaleString();
-  return Number(value).toLocaleString();
-}
-
 export default function AdminDashboard() {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [panel, setPanel] = useState("metrics");
+  const { user, logout } = useAuth();
 
-  useEffect(() => {
-    setLoading(true);
-    adminAnalyticsApi
-      .get()
-      .then((res) => setData(res))
-      .catch((err) => setError(err?.error || "Failed to load analytics"))
-      .finally(() => setLoading(false));
-  }, []);
-
-  if (loading) return <Spinner text="LOADING ANALYTICS..." />;
-  if (error) return <div className="error-state">{error}</div>;
+  function renderPanel() {
+    switch (panel) {
+      case "metrics": return <MetricsPanel />;
+      case "tournaments": return <TournamentEngine />;
+      case "users": return <UserModeration />;
+      case "teams": return <TeamModeration />;
+      case "disputes": return <DisputeDesk />;
+      case "games": return <GameConfig />;
+      case "audit": return <AuditLog />;
+      default: return <MetricsPanel />;
+    }
+  }
 
   return (
-    <div>
-      <div style={{ marginBottom: 28 }}>
-        <h1 className="display-lg" style={{ fontSize: 28, marginBottom: 4 }}>
-          DASHBOARD
-        </h1>
-        <p className="eyebrow">SYSTEM OVERVIEW</p>
-      </div>
-
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(4, 1fr)",
-          gap: 16,
-        }}
-        className="admin-metrics-grid"
-      >
-        {METRIC_DEFS.map(({ key, label, icon: Icon }) => (
-          <div
-            key={key}
-            className="hud-card"
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: 12,
-              padding: 24,
-              position: "relative",
-              overflow: "hidden",
-              transition: "border-color 0.2s ease, box-shadow 0.2s ease",
-              cursor: "default",
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.boxShadow = "0 0 30px rgba(0,255,0,0.08)";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.boxShadow = "none";
-            }}
-          >
-            <div
-              style={{
-                position: "absolute",
-                top: 0,
-                left: 0,
-                width: "100%",
-                height: 2,
-                background: "linear-gradient(90deg, var(--accent), transparent)",
-                opacity: 0.3,
-              }}
-            />
-            <div
-              style={{
-                width: 36,
-                height: 36,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                background: "var(--accent-dim)",
-                borderRadius: "var(--radius-sm)",
-                border: "1px solid rgba(0,255,0,0.15)",
-              }}
+    <div className="admin-layout">
+      <aside className="admin-sidebar">
+        <div className="admin-sidebar-title">Control Panel</div>
+        <nav className="admin-nav">
+          {SIDEBAR_ITEMS.map(({ key, label, icon: Icon }) => (
+            <button
+              key={key}
+              className={`admin-nav-item ${panel === key ? "active" : ""}`}
+              onClick={() => setPanel(key)}
             >
-              <Icon size={18} style={{ color: "var(--accent)" }} />
-            </div>
-            <div
-              style={{
-                fontFamily: "var(--serif)",
-                fontSize: 28,
-                fontWeight: 700,
-                letterSpacing: "0.02em",
-                color: "var(--text)",
-              }}
-            >
-              {formatValue(key, data?.[key])}
-            </div>
-            <div className="eyebrow" style={{ marginTop: -4 }}>
-              {label}
-            </div>
+              <Icon size={16} /> {label}
+            </button>
+          ))}
+        </nav>
+        <div style={{ padding: "0 8px", borderTop: "1px solid var(--border)", paddingTop: 12, marginTop: 24 }}>
+          <div style={{ padding: "0 12px 8px", fontSize: 12, color: "var(--text-4)" }}>
+            Signed in as <span style={{ color: "var(--accent)" }}>{user?.username}</span>
           </div>
-        ))}
-      </div>
-
-      <style>{`
-        @media (max-width: 1100px) {
-          .admin-metrics-grid { grid-template-columns: repeat(2, 1fr) !important; }
-        }
-        @media (max-width: 600px) {
-          .admin-metrics-grid { grid-template-columns: 1fr !important; }
-        }
-      `}</style>
+          <button className="admin-nav-item" onClick={logout}>
+            <LogOut size={16} /> Sign Out
+          </button>
+        </div>
+      </aside>
+      <main className="admin-content">
+        {renderPanel()}
+      </main>
     </div>
   );
 }

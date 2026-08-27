@@ -1,119 +1,93 @@
-const BASE = import.meta.env.VITE_API_BASE || "/api";
+// src/services/api.js
+// Connects Apex Arena React → PHP Backend (REST API)
+
+const API_BASE = "http://192.168.1.103/esports-backend/api";
 
 async function request(endpoint, options = {}) {
-  const token = localStorage.getItem("token");
-  const headers = { "Content-Type": "application/json", ...options.headers };
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-
-  const res = await fetch(`${BASE}${endpoint}`, { ...options, headers });
-
-  const text = await res.text();
-
-  let json;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    throw {
-      status: res.status,
-      error: `Server returned non-JSON (${res.status}): ${text.substring(0, 200)}`,
+    const token = localStorage.getItem("token");
+    const headers = {
+        "Content-Type": "application/json",
+        ...(options.headers || {})
     };
-  }
+    if (token) headers.Authorization = `Bearer ${token}`;
 
-  if (!res.ok) throw { status: res.status, ...json };
-  return json;
+    const res = await fetch(`${API_BASE}/${endpoint}`, { ...options, headers });
+
+    const raw = await res.text();
+
+    let data;
+    try {
+        data = raw ? JSON.parse(raw) : {};
+    } catch {
+        console.error(`Non-JSON response from ${endpoint}:`, raw);
+        throw new Error(
+            "The server returned an invalid response. Check the PHP error log for " +
+            endpoint.split("?")[0]
+        );
+    }
+
+    if (!res.ok) throw new Error(data.message || "Request failed");
+    return data;
 }
 
-export const api = {
-  get: (ep) => request(ep),
-  post: (ep, body) => request(ep, { method: "POST", body: JSON.stringify(body) }),
-  put: (ep, body) => request(ep, { method: "PUT", body: JSON.stringify(body) }),
-  delete: (ep) => request(ep, { method: "DELETE" }),
-};
+/* --- PUBLIC DATA --- */
+export const getGames = () => request("games");
+export const getTeams = (region = "") => request(`teams${region ? `?region=${region}` : ""}`);
+export const getTournaments = (status = "") => request(`tournaments${status ? `?status=${status}` : ""}`);
+export const getFeaturedTournaments = () => request("tournaments/featured");
+export const getMatches = (status = "") => request(`matches${status ? `?status=${status}` : ""}`);
+export const getLiveMatches = () => request("matches/live");
+export const getRankings = (gameId = "") => request(`rankings${gameId ? `?game_id=${gameId}` : ""}`);
 
-export const tournamentsApi = {
-  list: (params = "") => api.get(`/tournaments.php${params ? "?" + params : ""}`),
-  get: (id) => api.get(`/tournaments.php?id=${id}`),
-};
+/* --- AUTH --- */
+export const login = (email, password) => request("auth/login", {
+    method: "POST", body: JSON.stringify({ email, password })
+});
+export const registerUser = (username, email, password, region = "global") => request("auth/register", {
+    method: "POST", body: JSON.stringify({ username, email, password, region })
+});
+export const getMe = () => request("auth/me");
 
-export const matchesApi = {
-  list: (params = "") => api.get(`/matches.php${params ? "?" + params : ""}`),
-};
+/* --- PROFILE --- */
+export const getProfile = () => request("profile");
+export const updateProfile = (data) => request("profile", {
+    method: "PUT", body: JSON.stringify(data)
+});
+export const getGameAccounts = () => request("profile/game-accounts");
+export const addGameAccount = (account) => request("profile/game-accounts", {
+    method: "POST", body: JSON.stringify(account)
+});
+export const removeGameAccount = (id) => request(`profile/game-accounts?id=${id}`, {
+    method: "DELETE"
+});
 
-export const gamesApi = {
-  list: () => api.get("/games.php"),
-};
+/* --- TEAMS --- */
+export const createTeam = (data) => request("teams", {
+    method: "POST", body: JSON.stringify(data)
+});
+export const getTeam = (id) => request(`teams/${id}`);
+export const inviteToTeam = (teamId, username) => request(`teams/${teamId}/invite`, {
+    method: "POST", body: JSON.stringify({ username })
+});
+export const acceptInvite = (inviteId) => request(`teams/invitations/${inviteId}/accept`, {
+    method: "POST"
+});
 
-export const rankingsApi = {
-  list: (gameId) => api.get(`/rankings.php${gameId ? "?game_id=" + gameId : ""}`),
-};
+/* --- REGISTRATION --- */
+export const registerForTournament = (tournamentId, playerData) => request(`tournaments/${tournamentId}/register`, {
+    method: "POST",
+    body: JSON.stringify({
+        team_id: playerData.teamId || null
+    })
+});
 
-export const teamsApi = {
-  list: (gameId) => api.get(`/teams.php${gameId ? "?game_id=" + gameId : ""}`),
-};
+/* --- NEWSLETTER --- */
+export const subscribeNewsletter = (email) => request("newsletter/subscribe", {
+    method: "POST", body: JSON.stringify({ email })
+});
 
-export const authApi = {
-  login: (email, password) => api.post("/auth.php?action=login", { email, password }),
-  register: (username, email, password) =>
-    api.post("/auth.php?action=register", { username, email, password }),
-  me: () => api.get("/auth.php?action=me"),
-};
-
-export const registrationApi = {
-  list: (tournamentId) => api.get(`/register.php?tournament=${tournamentId}`),
-  create: (data) => api.post("/register.php", data),
-  updateStatus: (id, status) => api.put(`/register.php?id=${id}`, { status }),
-};
-
-export const profileApi = {
-  get: () => api.get("/profile.php"),
-  update: (data) => api.put("/profile.php", data),
-};
-
-export const adminAnalyticsApi = {
-  get: () => api.get("/admin/analytics.php"),
-};
-
-export const adminUsersApi = {
-  list: (params) => api.get("/admin/users.php?" + params),
-  update: (data) => api.put("/admin/users.php", data),
-};
-
-export const adminDisputesApi = {
-  list: (params) => api.get("/admin/disputes.php?" + params),
-  resolve: (data) => api.put("/admin/disputes.php", data),
-};
-
-export const adminGameConfigApi = {
-  list: (params) => api.get("/admin/game-config.php?" + params),
-  save: (data) => api.post("/admin/game-config.php", data),
-  remove: (id) => api.delete("/admin/game-config.php?id=" + id),
-};
-
-export const adminTournamentsApi = {
-  list: (params) => api.get("/admin/tournaments-admin.php?" + params),
-  create: (data) => api.post("/admin/tournaments-admin.php", data),
-  update: (data) => api.put("/admin/tournaments-admin.php", data),
-  remove: (id) => api.delete("/admin/tournaments-admin.php?id=" + id),
-};
-
-export const adminBansApi = {
-  list: (params) => api.get("/admin/bans.php?" + params),
-  create: (data) => api.post("/admin/bans.php", data),
-  remove: (id) => api.delete("/admin/bans.php?id=" + id),
-};
-
-export const disputesApi = {
-  list: () => api.get("/disputes.php"),
-  submit: (data) => api.post("/disputes.php", data),
-};
-
-export const gameAccountsApi = {
-  list: () => api.get("/user-game-accounts.php"),
-  add: (data) => api.post("/user-game-accounts.php", data),
-  remove: (id) => api.delete("/user-game-accounts.php?id=" + id),
-};
-
-export const newsletterApi = {
-  subscribe: (data) => api.post("/newsletters.php", data),
-  list: () => api.get("/newsletters.php"),
-};
+/* --- DISPUTES (player) --- */
+export const fileDispute = (matchId, teamId, reason) => request("disputes", {
+    method: "POST", body: JSON.stringify({ match_id: matchId, team_id: teamId, reason })
+});
+export const getMyDisputes = () => request("disputes/my");

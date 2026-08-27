@@ -2,15 +2,25 @@ import { Gamepad2 } from "lucide-react";
 import HudCard from "../common/HudCard.jsx";
 import Tag from "../common/Tag.jsx";
 
+/**
+ * Compact preview card for a single tournament.
+ *
+ * @param {object} t - tournament record
+ * @param {() => void} onOpen - opens the tournament detail view
+ */
 export default function TournamentCard({ t, onOpen }) {
-  const tag = t.tag || t.status?.toUpperCase() || "TOURNAMENT";
-  const title = t.title || "Tournament";
-  const desc = t.description || "";
-  const date = t.start_date
-    ? new Date(t.start_date).toLocaleDateString("en-US", { month: "short", day: "numeric" }).toUpperCase() +
-      (t.end_date ? " – " + new Date(t.end_date).toLocaleDateString("en-US", { month: "short", day: "numeric" }).toUpperCase() : "")
-    : "";
-  const prize = t.prize_pool || "";
+  // Handle both static data shape AND API data shape
+  const tag = t.tag || t.game_name || "TOURNAMENT";
+  const title = t.title || "Untitled";
+  const desc = t.desc || t.description || "";
+  const date = t.date || (t.start_date
+    ? new Date(t.start_date).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      })
+    : "TBD");
+  const prize = t.prize || t.prize_pool || "$0";
 
   return (
     <HudCard className="t-card">

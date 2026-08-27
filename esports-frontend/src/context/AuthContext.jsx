@@ -1,5 +1,5 @@
-import { createContext, useContext, useState, useEffect } from "react";
-import { authApi } from "../services/api.js";
+import { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { login as apiLogin, registerUser, getMe } from "../services/api";
 
 const AuthContext = createContext(null);
 
@@ -9,34 +9,55 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     const token = localStorage.getItem("token");
-    if (!token) { setLoading(false); return; }
-    authApi.me()
-      .then((res) => setUser(res.user))
-      .catch(() => localStorage.removeItem("token"))
-      .finally(() => setLoading(false));
+    if (token) {
+      getMe()
+        .then((res) => setUser(res.user))
+        .catch(() => {
+          localStorage.removeItem("token");
+          localStorage.removeItem("username");
+          localStorage.removeItem("email");
+        })
+        .finally(() => setLoading(false));
+    } else {
+      setLoading(false);
+    }
   }, []);
 
-  async function login(email, password) {
-    const res = await authApi.login(email, password);
+  const login = useCallback(async (email, password) => {
+    const res = await apiLogin(email, password);
     localStorage.setItem("token", res.token);
+    localStorage.setItem("username", res.user.username);
+    localStorage.setItem("email", res.user.email);
     setUser(res.user);
     return res;
-  }
+  }, []);
 
-  async function register(username, email, password) {
-    const res = await authApi.register(username, email, password);
+  const register = useCallback(async (username, email, password, region) => {
+    const res = await registerUser(username, email, password, region);
     localStorage.setItem("token", res.token);
+    localStorage.setItem("username", res.user.username);
+    localStorage.setItem("email", res.user.email);
     setUser(res.user);
     return res;
-  }
+  }, []);
 
-  function logout() {
+  const logout = useCallback(() => {
     localStorage.removeItem("token");
+    localStorage.removeItem("username");
+    localStorage.removeItem("email");
     setUser(null);
-  }
+  }, []);
+
+  const hasRole = useCallback(
+    (...roles) => {
+      if (!user) return false;
+      return roles.includes(user.role);
+    },
+    [user]
+  );
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, hasRole }}>
       {children}
     </AuthContext.Provider>
   );

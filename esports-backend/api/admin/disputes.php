@@ -12,6 +12,10 @@ $db = getDB();
 $admin = requireAdmin($db);
 
 try {
+    if (!tableExists($db, 'disputes') || !tableExists($db, 'dispute_messages')) {
+        jsonResponse(['success' => true, 'data' => [], 'pagination' => ['page' => 1, 'limit' => 20, 'total' => 0, 'total_pages' => 0]]);
+    }
+
     if ($method === 'GET') {
         $pag = getPagination();
 

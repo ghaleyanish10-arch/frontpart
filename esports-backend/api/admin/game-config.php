@@ -12,6 +12,10 @@ $db = getDB();
 $admin = requireAdmin($db);
 
 try {
+    if (!tableExists($db, 'game_configs')) {
+        jsonResponse(['success' => true, 'data' => []]);
+    }
+
     if ($method === 'GET') {
         $sql = "
             SELECT gc.*, g.name AS game_name

@@ -6,6 +6,10 @@ $method = $_SERVER['REQUEST_METHOD'];
 $db = getDB();
 
 try {
+    if (!tableExists($db, 'disputes')) {
+        jsonResponse(['error' => 'Disputes feature requires database migration. Run migrate.sql.'], 503);
+    }
+
     if ($method === 'POST') {
         $user = requireAuth();
         checkRateLimit('dispute_' . $user['user_id'], 5, 300);

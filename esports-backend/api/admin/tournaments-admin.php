@@ -12,6 +12,14 @@ $db = getDB();
 $admin = requireAdmin($db);
 
 try {
+    $extraCols = [];
+    foreach (['format','min_teams','registration_deadline','map_pool','rules','updated_at'] as $col) {
+        $stmt = $db->prepare("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'tournaments' AND COLUMN_NAME = ?");
+        $stmt->execute([DB_NAME, $col]);
+        if ($stmt->fetchColumn()) $extraCols[] = 't.' . $col;
+    }
+    $extraColSql = count($extraCols) ? ', ' . implode(', ', $extraCols) : '';
+
     if ($method === 'GET') {
         $pag = getPagination();
 
@@ -40,7 +48,7 @@ try {
         $total = (int) $countStmt->fetchColumn();
 
         $sql = "
-            SELECT t.*, g.name AS game_name, g.slug AS game_slug
+            SELECT t.id, t.title, t.slug, t.game_id, t.description, t.prize_pool, t.max_teams, t.start_date, t.end_date, t.status, t.registration_open, t.created_by, t.created_at{$extraColSql}, g.name AS game_name, g.slug AS game_slug
             FROM tournaments t
             LEFT JOIN games g ON t.game_id = g.id
             WHERE $where
@@ -53,7 +61,7 @@ try {
         $tournaments = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         foreach ($tournaments as &$t) {
-            if (is_string($t['map_pool'])) {
+            if (isset($t['map_pool']) && !empty($t['map_pool']) && is_string($t['map_pool'])) {
                 $t['map_pool'] = json_decode($t['map_pool'], true);
             }
         }
@@ -97,28 +105,27 @@ try {
         $registrationDeadline = !empty($data['registration_deadline']) ? sanitize($data['registration_deadline']) : null;
         $rules = sanitize($data['rules'] ?? '');
 
-        $stmt = $db->prepare("
-            INSERT INTO tournaments
-            (title, slug, game_id, description, format, prize_pool, max_teams, min_teams,
-             start_date, end_date, registration_deadline, map_pool, rules, created_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ");
-        $stmt->execute([
-            sanitize($data['title']),
-            $slug,
-            intval($data['game_id']),
-            sanitize($data['description'] ?? ''),
-            $format,
-            sanitize($data['prize_pool']),
-            $maxTeams,
-            $minTeams,
-            sanitize($data['start_date']),
-            !empty($data['end_date']) ? sanitize($data['end_date']) : null,
-            $registrationDeadline,
-            $mapPool,
-            $rules,
-            $admin['id'],
-        ]);
+        $cols = ['title', 'slug', 'game_id', 'description', 'prize_pool', 'max_teams', 'start_date', 'end_date', 'created_by'];
+        $vals = [sanitize($data['title']), $slug, intval($data['game_id']), sanitize($data['description'] ?? ''), sanitize($data['prize_pool']), $maxTeams, sanitize($data['start_date']), !empty($data['end_date']) ? sanitize($data['end_date']) : null, $admin['id']];
+        $placeholders = implode(',', array_fill(0, count($cols), '?'));
+
+        foreach ($extraCols as $ec) {
+            $col = str_replace('t.', '', $ec);
+            if ($col === 'format' && isset($data['format'])) {
+                $cols[] = 'format'; $vals[] = $format; $placeholders .= ',?';
+            } elseif ($col === 'min_teams' && isset($data['min_teams'])) {
+                $cols[] = 'min_teams'; $vals[] = $minTeams; $placeholders .= ',?';
+            } elseif ($col === 'registration_deadline' && !empty($data['registration_deadline'])) {
+                $cols[] = 'registration_deadline'; $vals[] = $registrationDeadline; $placeholders .= ',?';
+            } elseif ($col === 'map_pool' && $mapPool !== null) {
+                $cols[] = 'map_pool'; $vals[] = $mapPool; $placeholders .= ',?';
+            } elseif ($col === 'rules' && $rules !== '') {
+                $cols[] = 'rules'; $vals[] = $rules; $placeholders .= ',?';
+            }
+        }
+
+        $stmt = $db->prepare("INSERT INTO tournaments (" . implode(',', $cols) . ") VALUES ($placeholders)");
+        $stmt->execute($vals);
 
         jsonResponse(['success' => true, 'id' => (int) $db->lastInsertId()], 201);
     }
@@ -139,21 +146,11 @@ try {
 
         $fields = [];
         $values = [];
-        $allowed = ['title', 'description', 'prize_pool', 'max_teams', 'min_teams', 'status',
-                     'registration_open', 'format', 'map_pool', 'registration_deadline', 'rules',
-                     'start_date', 'end_date'];
+        $baseAllowed = ['title', 'description', 'prize_pool', 'max_teams', 'status', 'registration_open', 'start_date', 'end_date'];
 
-        foreach ($allowed as $field) {
+        foreach ($baseAllowed as $field) {
             if (isset($data[$field])) {
-                if ($field === 'format') {
-                    $allowedFormats = ['single_elim', 'double_elim', 'round_robin', 'swiss'];
-                    $val = sanitize($data[$field]);
-                    if (!in_array($val, $allowedFormats, true)) {
-                        jsonResponse(['error' => 'Invalid format'], 400);
-                    }
-                    $fields[] = "$field = ?";
-                    $values[] = $val;
-                } elseif ($field === 'status') {
+                if ($field === 'status') {
                     $allowedStatuses = ['upcoming', 'ongoing', 'completed', 'archived'];
                     $val = sanitize($data[$field]);
                     if (!in_array($val, $allowedStatuses, true)) {
@@ -161,16 +158,29 @@ try {
                     }
                     $fields[] = "$field = ?";
                     $values[] = $val;
-                } elseif ($field === 'map_pool') {
-                    $fields[] = "$field = ?";
-                    $values[] = is_string($data[$field]) ? $data[$field] : json_encode($data[$field]);
-                } elseif ($field === 'max_teams' || $field === 'min_teams') {
-                    $fields[] = "$field = ?";
-                    $values[] = intval($data[$field]);
                 } else {
                     $fields[] = "$field = ?";
                     $values[] = is_int($data[$field]) ? $data[$field] : sanitize($data[$field]);
                 }
+            }
+        }
+
+        foreach ($extraCols as $ec) {
+            $col = str_replace('t.', '', $ec);
+            if (!isset($data[$col])) continue;
+            if ($col === 'format') {
+                $allowedFormats = ['single_elim', 'double_elim', 'round_robin', 'swiss'];
+                $val = sanitize($data[$col]);
+                if (!in_array($val, $allowedFormats, true)) {
+                    jsonResponse(['error' => 'Invalid format'], 400);
+                }
+                $fields[] = "$col = ?"; $values[] = $val;
+            } elseif ($col === 'map_pool') {
+                $fields[] = "$col = ?"; $values[] = is_string($data[$col]) ? $data[$col] : json_encode($data[$col]);
+            } elseif (in_array($col, ['min_teams'])) {
+                $fields[] = "$col = ?"; $values[] = intval($data[$col]);
+            } else {
+                $fields[] = "$col = ?"; $values[] = sanitize($data[$col]);
             }
         }
 

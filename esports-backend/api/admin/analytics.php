@@ -15,49 +15,31 @@ if ($method !== 'GET') {
 
 $admin = requireAdmin($db);
 
+function safeCount($db, $sql, $params = []) {
+    try {
+        $stmt = $db->prepare($sql);
+        $stmt->execute($params);
+        return (int) $stmt->fetchColumn();
+    } catch (PDOException $e) {
+        return 0;
+    }
+}
+
 try {
-    $totalUsers = (int) $db->query("SELECT COUNT(*) FROM users")->fetchColumn();
-    $totalTeams = (int) $db->query("SELECT COUNT(*) FROM teams WHERE is_active = 1")->fetchColumn();
-    $totalTournaments = (int) $db->query("SELECT COUNT(*) FROM tournaments")->fetchColumn();
-    $totalMatches = (int) $db->query("SELECT COUNT(*) FROM matches")->fetchColumn();
+    $data = [
+        'total_users'              => safeCount($db, "SELECT COUNT(*) FROM users"),
+        'total_teams'              => safeCount($db, "SELECT COUNT(*) FROM teams WHERE is_active = 1"),
+        'total_tournaments'        => safeCount($db, "SELECT COUNT(*) FROM tournaments"),
+        'total_matches'            => safeCount($db, "SELECT COUNT(*) FROM matches"),
+        'active_tournaments'       => safeCount($db, "SELECT COUNT(*) FROM tournaments WHERE status = 'ongoing'"),
+        'live_matches'             => safeCount($db, "SELECT COUNT(*) FROM matches WHERE status = 'live'"),
+        'pending_disputes'         => safeCount($db, "SELECT COUNT(*) FROM disputes WHERE status = 'open'"),
+        'users_joined_this_month'  => safeCount($db, "SELECT COUNT(*) FROM users WHERE created_at >= DATE_FORMAT(NOW(), '%Y-%m-01')"),
+        'registrations_this_month' => safeCount($db, "SELECT COUNT(*) FROM registrations WHERE registered_at >= DATE_FORMAT(NOW(), '%Y-%m-01')"),
+        'total_prize_pool'         => (float) safeCount($db, "SELECT COALESCE(SUM(prize_pool), 0) FROM tournaments"),
+    ];
 
-    $stmt = $db->prepare("SELECT COUNT(*) FROM tournaments WHERE status = 'ongoing'");
-    $stmt->execute();
-    $activeTournaments = (int) $stmt->fetchColumn();
-
-    $stmt = $db->prepare("SELECT COUNT(*) FROM matches WHERE status = 'live'");
-    $stmt->execute();
-    $liveMatches = (int) $stmt->fetchColumn();
-
-    $stmt = $db->prepare("SELECT COUNT(*) FROM disputes WHERE status = 'open'");
-    $stmt->execute();
-    $pendingDisputes = (int) $stmt->fetchColumn();
-
-    $stmt = $db->prepare("SELECT COUNT(*) FROM users WHERE created_at >= DATE_FORMAT(NOW(), '%Y-%m-01')");
-    $stmt->execute();
-    $usersJoinedThisMonth = (int) $stmt->fetchColumn();
-
-    $stmt = $db->prepare("SELECT COUNT(*) FROM registrations WHERE registered_at >= DATE_FORMAT(NOW(), '%Y-%m-01')");
-    $stmt->execute();
-    $registrationsThisMonth = (int) $stmt->fetchColumn();
-
-    $prizeTotal = (float) $db->query("SELECT COALESCE(SUM(prize_pool), 0) FROM tournaments")->fetchColumn();
-
-    jsonResponse([
-        'success' => true,
-        'data' => [
-            'total_users' => $totalUsers,
-            'total_teams' => $totalTeams,
-            'total_tournaments' => $totalTournaments,
-            'total_matches' => $totalMatches,
-            'active_tournaments' => $activeTournaments,
-            'live_matches' => $liveMatches,
-            'pending_disputes' => $pendingDisputes,
-            'users_joined_this_month' => $usersJoinedThisMonth,
-            'registrations_this_month' => $registrationsThisMonth,
-            'tournament_prize_total' => $prizeTotal,
-        ],
-    ]);
+    jsonResponse(['success' => true, 'data' => $data]);
 } catch (PDOException $e) {
     error_log('Analytics error: ' . $e->getMessage());
     jsonResponse(['error' => 'Failed to fetch analytics'], 500);

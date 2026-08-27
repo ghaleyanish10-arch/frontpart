@@ -184,3 +184,32 @@ function checkRateLimit($key, $maxAttempts = 10, $windowSeconds = 60) {
     $attempts[] = $now;
     file_put_contents($file, json_encode(array_values($attempts)));
 }
+
+function tableExists($db, $table) {
+    static $cache = [];
+    if (isset($cache[$table])) return $cache[$table];
+    $stmt = $db->prepare("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?");
+    $stmt->execute([DB_NAME, $table]);
+    $cache[$table] = (bool)$stmt->fetchColumn();
+    return $cache[$table];
+}
+
+function safeQuery($db, $sql, $params = [], $default = []) {
+    try {
+        $stmt = $db->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        return $default;
+    }
+}
+
+function safeCount($db, $sql, $params = []) {
+    try {
+        $stmt = $db->prepare($sql);
+        $stmt->execute($params);
+        return (int)$stmt->fetchColumn();
+    } catch (PDOException $e) {
+        return 0;
+    }
+}

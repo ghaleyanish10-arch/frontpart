@@ -12,6 +12,9 @@ $db = getDB();
 $admin = requireAdmin($db);
 
 try {
+    $hasBannedCol = true;
+    try { $db->query("SELECT is_banned FROM users LIMIT 0"); } catch (PDOException $e) { $hasBannedCol = false; }
+
     if ($method === 'GET') {
         $pag = getPagination();
 
@@ -34,7 +37,7 @@ try {
             }
         }
 
-        if (isset($_GET['banned']) && $_GET['banned'] !== '') {
+        if ($hasBannedCol && isset($_GET['banned']) && $_GET['banned'] !== '') {
             $where .= " AND is_banned = ?";
             $params[] = intval($_GET['banned']);
         }
@@ -43,7 +46,14 @@ try {
         $countStmt->execute($params);
         $total = (int) $countStmt->fetchColumn();
 
-        $sql = "SELECT id, username, email, role, is_banned, banned_reason, banned_until, created_at, last_login_at
+        $extraCols = '';
+        if ($hasBannedCol) $extraCols .= ', is_banned, banned_reason, banned_until';
+
+        $hasLastLogin = true;
+        try { $db->query("SELECT last_login_at FROM users LIMIT 0"); } catch (PDOException $e) { $hasLastLogin = false; }
+        if ($hasLastLogin) $extraCols .= ', last_login_at';
+
+        $sql = "SELECT id, username, email, role, created_at{$extraCols}
                 FROM users WHERE $where
                 ORDER BY created_at DESC
                 LIMIT ? OFFSET ?";
@@ -88,6 +98,9 @@ try {
         }
 
         if (!empty($data['ban'])) {
+            if (!$hasBannedCol) {
+                jsonResponse(['error' => 'Ban feature requires database migration. Run migrate.sql.'], 503);
+            }
             $reason = sanitize($data['reason'] ?? 'No reason provided');
             $durationDays = !empty($data['duration_days']) ? intval($data['duration_days']) : null;
             $bannedUntil = null;
@@ -103,6 +116,9 @@ try {
         }
 
         if (!empty($data['unban'])) {
+            if (!$hasBannedCol) {
+                jsonResponse(['error' => 'Unban feature requires database migration. Run migrate.sql.'], 503);
+            }
             $stmt = $db->prepare("UPDATE users SET is_banned = 0, banned_reason = NULL, banned_until = NULL WHERE id = ?");
             $stmt->execute([$userId]);
 

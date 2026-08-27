@@ -6,6 +6,10 @@ $method = $_SERVER['REQUEST_METHOD'];
 $db = getDB();
 
 try {
+    if (!tableExists($db, 'newsletter_subscribers')) {
+        jsonResponse(['error' => 'Newsletter feature requires database migration. Run migrate.sql.'], 503);
+    }
+
     if ($method === 'POST') {
         checkRateLimit('newsletter_' . ($_SERVER['REMOTE_ADDR'] ?? 'unknown'), 3, 300);
 
